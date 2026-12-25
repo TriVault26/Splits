@@ -1,0 +1,8 @@
+{
+  "name": "twenty-questions",
+  "version": "1.0.0",
+  "description": "Twenty questions: a two-player guessing game on one phone",
+  "scripts": {
+    "start": "npx serve ."
+  }
+}

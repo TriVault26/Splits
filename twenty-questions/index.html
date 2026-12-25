@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Twenty questions</title>
+<meta name="claude:search" content="A two-player 20 questions party game on one shared phone. One player gets a secret famous person, the other asks yes or no questions, and a pop-art portrait colours in tile by tile with each answer. Includes example people and example questions, round scoring and swapping turns. Similar to Guess Who or Who Am I.">
+<meta name="theme-color" content="#ff9dba">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ff9dba,#32102f);--card:light-dark(#fff3f6,#4a1d45);--ink:light-dark(#2b0b2a,#ffeaf0);--line:light-dark(#2b0b2a,#ffb6cb);--soft:light-dark(#ffd0dd,#653060)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font:400 40px/1.05 "Bowlby One",Impact,sans-serif;margin:0;overflow-wrap:anywhere;text-wrap:balance}
+h2{font-size:24px}p{margin:0}
+main{max-width:1080px;margin:auto;padding-bottom:calc(32px + env(safe-area-inset-bottom,0px));padding-top:env(safe-area-inset-top,0px)}
+.side{padding:20px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));display:grid;gap:18px;align-content:start}
+.board{display:block;width:100%;height:auto}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;padding:10px 18px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-weight:700;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.go{background:var(--ink);color:var(--bg);font-weight:800;font-size:19px;min-height:56px}
+.yes{background:#007d77;color:#fff}.no{background:#d3301c;color:#fff}.sort{background:#ffcf33;color:#2b0b2a}
+.plain{background:none;border-color:transparent;text-decoration:underline;text-underline-offset:4px;padding-inline:8px}
+input{width:100%;min-height:50px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:17px}
+input::placeholder{color:inherit;opacity:.65}
+label{display:grid;gap:6px;font-weight:700}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.three button{padding-inline:4px}
+.wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stack{display:grid;gap:10px}
+[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.score{display:flex;justify-content:space-between;gap:12px;font-weight:800}
+.ideas button{width:100%;text-align:left;border:0;border-radius:0;background:none;border-bottom:1px solid var(--line);padding-inline:2px}
+ol{list-style:none;margin:0;padding:0}
+ol li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.tag{border-radius:8px;padding:3px 10px;font-weight:800;font-size:15px}
+.secret{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:24px 20px;display:grid;gap:10px}
+.peek{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+@media(min-width:820px){main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px;padding-top:32px}.art{position:sticky;top:32px;padding-left:16px}h1,.big{font-size:52px}}
+@media(prefers-reduced-motion:no-preference){.fresh{animation:pop .35s ease-out}@keyframes pop{from{opacity:0}}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="data.js"></script>
+<script>
+{
+const KEY='twenty-questions-v1', LIMIT=20;
+const LABEL={y:'Yes',n:'No',s:'Sort of'}, CLS={y:'yes',n:'no',s:'sort'};
+const app=document.getElementById('app');
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const fresh=()=>({phase:'home',names:['','Jess'],keeper:1,cats:Object.keys(PEOPLE),score:[0,0],best:null,used:[],secret:null,log:[],draft:'',guess:'',guessing:false,tab:Object.keys(QUESTIONS)[0],winner:null});
+let S=fresh(), open=false, own=false, ownText='';
+
+const name=i=>S.names[i].trim()||'Player '+(i+1);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+
+/* The portrait: 20 tiles that colour in as answers arrive. */
+const TONES={y:['#009a92','#06404f'],n:['#f0442e','#6b0f2a'],s:['#ffcf33','#a8480a'],'':['#ffdbe4','#e58fa9']};
+const HEAD='M250 38C172 38 142 92 146 158C148 204 132 236 118 262C146 280 176 280 200 272L202 300C150 314 78 330 52 400H448C422 330 350 314 298 300L300 272C324 280 354 280 382 262C368 236 352 204 354 158C358 92 328 38 250 38Z';
+const board=log=>{
+  let back='',front='',tags='';
+  for(let i=0;i<LIMIT;i++){
+    const x=i%5*100,y=Math.floor(i/5)*100,a=log[i]?.a||'',[b,f]=TONES[a],c=i===log.length-1?' class="fresh"':'';
+    back+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${b}"${c}/>`;
+    front+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${f}"${c}/>`;
+    const t=a?LABEL[a]:i+1,w=a==='s'?82:a==='y'?52:a?42:36;
+    tags+=`<rect x="${x+7}" y="${y+66}" width="${w}" height="27" rx="8" fill="#fff3f6"/><text x="${x+7+w/2}" y="${y+86}" text-anchor="middle">${t}</text>`;
+  }
+  return `<svg class="board" viewBox="0 0 500 400" role="img" aria-label="Mystery portrait, ${log.length} of 20 tiles coloured in"><defs><clipPath id="bust"><path d="${HEAD}"/></clipPath></defs>${back}<g clip-path="url(#bust)">${front}</g><text x="250" y="232" text-anchor="middle" fill="#fff3f6" style="font:170px 'Bowlby One',Impact,sans-serif">?</text><g stroke="#2b0b2a" stroke-width="3">${[1,2,3,4].map(i=>`<path d="M${i*100} 0V400"/>`).join('')}${[1,2,3].map(i=>`<path d="M0 ${i*100}H500"/>`).join('')}</g><g fill="#2b0b2a" style="font:800 19px Figtree,system-ui,sans-serif">${tags}</g></svg>`;
+};
+const SAMPLE=[...'yynsynyynnysnyyn'].map(a=>({a}));
+
+const btn=(act,text,cls='',extra='')=>`<button type="button" class="${cls}" data-act="${act}" ${extra}>${text}</button>`;
+const scoreline=()=>`<div class="score"><span>${esc(name(0))} ${S.score[0]}</span><span>${esc(name(1))} ${S.score[1]}</span></div>`;
+const answers=()=>S.log.length?`<section><h2>What we know</h2><ol>${S.log.map((l,i)=>`<li><span>${i+1}. ${esc(l.g?'Is it '+l.q+'?':l.q)}</span><span class="tag ${CLS[l.a]}">${LABEL[l.a]}</span></li>`).reverse().join('')}</ol></section>`:'';
+
+const views={
+home:()=>`<div class="art">${board(SAMPLE)}</div><div class="side">
+  <h1>Twenty questions</h1>
+  <p>One of you becomes someone famous. The other has 20 yes or no questions to work out who. One phone between you.</p>
+  <div class="two">${[0,1].map(i=>`<label for="name${i}">Player ${i+1}<input id="name${i}" data-name="${i}" maxlength="18" autocomplete="off" placeholder="${i?'Their name':'Your name'}" value="${esc(S.names[i])}"></label>`).join('')}</div>
+  <div class="stack"><b>Who keeps the first secret?</b><div class="two">${[0,1].map(i=>btn('keeper',esc(name(i)),'',`data-v="${i}" aria-pressed="${S.keeper===i}"`)).join('')}</div></div>
+  <div class="stack"><b>Example people from</b><div class="wrap">${Object.keys(PEOPLE).map(c=>btn('cat',c,'',`data-v="${c}" aria-pressed="${S.cats.includes(c)}"`)).join('')}</div></div>
+  ${btn('start','Start playing','go')}</div>`,
+
+pick:()=>{
+  const k=esc(name(S.keeper)),g=esc(name(1-S.keeper));
+  if(!open)return `<div class="art">${board([])}</div><div class="side"><h1>${k}, take the phone</h1><p>${g}, look away. The next screen shows the secret person.</p>${btn('open','I’m '+k+', show me','go')}${btn('home','Back to setup','plain')}</div>`;
+  return `<div class="side"><h1>You are…</h1>${own?
+    `<label for="own">Someone you both know of<input id="own" maxlength="60" autocomplete="off" value="${esc(ownText)}"></label><p>Famous, fictional or a friend. Pick someone you can answer 20 questions about.</p>${btn('lockown','Keep this secret','go')}${btn('notown','Use an example person','plain')}`:
+    `<div class="secret"><div class="big" style="font-size:36px">${esc(S.secret.n)}</div><p>${esc(S.secret.f)}</p></div>${btn('lock','Keep this secret','go')}<div class="two">${btn('another','Someone else')}${btn('own','Choose my own')}</div>`}
+    <p>Next, put the phone between you. The name stays hidden.</p></div>`;
+},
+
+play:()=>{
+  const k=esc(name(S.keeper)),g=esc(name(1-S.keeper)),n=S.log.length,done=n>=LIMIT;
+  const asked=new Set(S.log.map(l=>l.q));
+  const ideas=QUESTIONS[S.tab].filter(q=>!asked.has(q));
+  const card=done||S.guessing?`<section class="stack"><h2>${done?'That’s 20. One last guess':g+', who is it?'}</h2>
+     <label for="guess">Your guess<input id="guess" maxlength="60" autocomplete="off" placeholder="Type it or say it out loud" value="${esc(S.guess)}"></label>
+     <p>${k}, is that right?</p><div class="two">${btn('right','Yes, got it','yes')}${btn('wrong',done?'No, not them':'No, keep going','no')}</div>
+     ${done?'':btn('unguess','Back to questions','plain')}</section>`:
+   `<section class="stack"><h2>${n===19?'Last question':'Question '+(n+1)}</h2>
+     <label for="draft">${g} asks<input id="draft" maxlength="140" autocomplete="off" placeholder="Pick one below, type, or just say it" value="${esc(S.draft)}"></label>
+     <p>${k} answers</p><div class="three">${['y','n','s'].map(a=>btn('answer',LABEL[a],CLS[a],`data-v="${a}"`)).join('')}</div></section>
+     ${btn('guessing','I know who it is','go')}`;
+  return `<div class="art">${board(S.log)}</div><div class="side">${card}
+   <div class="two"><button type="button" class="peek" id="peek">Hold to peek</button>${btn('undo','Undo last','',n?'':'disabled style="opacity:.5"')}</div>
+   <p id="peeked" aria-live="polite">${k} can hold the peek button to check the secret. ${g}, no looking.</p>
+   ${done||S.guessing?'':`<section class="stack"><h2>Question ideas</h2><div class="wrap">${Object.keys(QUESTIONS).map(t=>btn('tab',t,'',`data-v="${t}" aria-pressed="${S.tab===t}"`)).join('')}</div>
+    <div class="ideas">${ideas.map(q=>btn('idea',esc(q),'',`data-v="${esc(q)}"`)).join('')||'<p>You’ve asked all of these. Try another group.</p>'}</div></section>`}
+   ${answers()}${btn('giveup','Give up and reveal','plain')}</div>`;
+},
+
+end:()=>{
+  const won=S.winner!==S.keeper,g=esc(name(1-S.keeper)),k=esc(name(S.keeper)),n=S.log.length;
+  return `<div class="art">${board(S.log)}</div><div class="side"><p>${won?`${g} got it ${S.last?'with the last guess':`in ${n} question${n===1?'':'s'}`}`:`${k} kept the secret`}</p>
+  <h1>${esc(S.secret.n)}</h1><p>${esc(S.secret.f)}</p>
+  <div class="secret">${scoreline()}${S.best?`<p>Quickest so far: ${esc(name(S.best.p))}, ${S.best.n} question${S.best.n===1?'':'s'}</p>`:''}</div>
+  ${btn('next',`Swap, ${g} keeps the next one`,'go')}
+  <div class="two">${btn('unend','Undo that')}${btn('home','Change setup')}</div>${btn('reset','Reset the score','plain')}${answers()}</div>`;
+}};
+
+function render(top){
+  app.innerHTML=views[S.phase]();save();
+  if(top)scrollTo(0,0);
+}
+function deal(){
+  const all=S.cats.flatMap(c=>PEOPLE[c].map(([n,f])=>({n,f})));
+  let left=all.filter(p=>!S.used.includes(p.n));
+  if(!left.length){S.used=S.used.filter(n=>!all.some(p=>p.n===n));left=all.filter(p=>p.n!==S.secret?.n)}
+  S.secret=pick(left);S.used.push(S.secret.n);
+}
+function begin(){Object.assign(S,{phase:'pick',log:[],draft:'',guess:'',guessing:false,winner:null,last:false,tab:Object.keys(QUESTIONS)[0]});open=own=false;ownText='';deal()}
+function finish(winner,last=false){
+  S.prevBest=S.best;S.winner=winner;S.last=last;S.score[winner]++;
+  if(winner!==S.keeper&&!last&&(!S.best||S.log.length<S.best.n))S.best={p:winner,n:S.log.length};
+  S.phase='end';
+}
+const acts={
+  keeper:v=>{S.keeper=+v},
+  cat:v=>{const on=S.cats.includes(v);if(on&&S.cats.length===1)return;S.cats=on?S.cats.filter(c=>c!==v):[...S.cats,v]},
+  start:()=>{begin();return 1},
+  open:()=>{open=true;return 1},
+  another:deal,
+  own:()=>{own=true},notown:()=>{own=false},
+  lock:()=>{S.phase='play';open=false;return 1},
+  lockown:()=>{const n=ownText.trim();if(!n){document.getElementById('own').focus();return 'keep'}S.secret={n,f:`Chosen by ${name(S.keeper)}.`};S.phase='play';open=false;return 1},
+  tab:v=>{S.tab=v},
+  idea:v=>{S.draft=v;return 1},
+  answer:v=>{S.log.push({q:S.draft.trim()||'Asked out loud',a:v});S.draft='';return 1},
+  guessing:()=>{S.guessing=true;return 1},unguess:()=>{S.guessing=false},
+  right:()=>{const g=1-S.keeper;if(S.log.length>=LIMIT)finish(g,true);else{S.log.push({q:S.guess.trim()||S.secret.n,a:'y',g:1});finish(g)}return 1},
+  wrong:()=>{if(S.log.length>=LIMIT)finish(S.keeper);else{S.log.push({q:S.guess.trim()||'that person',a:'n',g:1});S.guess='';S.guessing=false}return 1},
+  undo:()=>{const l=S.log.pop();if(l&&!l.g&&l.q!=='Asked out loud')S.draft=l.q},
+  giveup:()=>{finish(S.keeper);return 1},
+  unend:()=>{S.score[S.winner]--;S.best=S.prevBest;if(S.winner!==S.keeper&&!S.last)S.log.pop();S.winner=null;S.last=false;S.phase='play';return 1},
+  next:()=>{S.keeper=1-S.keeper;begin();return 1},
+  home:()=>{S.phase='home';open=false;return 1},
+  reset:()=>{S.score=[0,0];S.best=S.prevBest=null;S.phase='home';return 1}
+};
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const {act,v}=b.dataset,r=acts[act](v);
+  if(r==='keep')return;
+  render(r===1);
+  const again=[...app.querySelectorAll('[data-act]')].find(x=>x.dataset.act===act&&x.dataset.v===v);
+  if(r!==1)again?.focus({preventScroll:true});
+});
+app.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.name){const i=+t.dataset.name;S.names[i]=t.value;app.querySelector(`[data-act=keeper][data-v="${i}"]`).textContent=name(i)}
+  else if(t.id==='own')ownText=t.value;
+  else S[t.id]=t.value;
+  save();
+});
+app.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur();
+  if(e.target.id==='peek'&&(e.key===' '||e.key==='Enter')){e.preventDefault();peek(true)}
+});
+/* The secret is only in the page while the button is held. */
+let hint='';
+function peek(on){
+  const p=document.getElementById('peeked');if(!p||on===!!hint)return;
+  if(on){hint=p.textContent;p.textContent=S.secret.n+'. '+S.secret.f}else{p.textContent=hint;hint=''}
+}
+app.addEventListener('pointerdown',e=>{if(e.target.id==='peek')peek(true)});
+app.addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
+for(const x of['pointerup','pointercancel','keyup','blur'])addEventListener(x,()=>peek(false));
+
+function start(d){
+  try{const o=d?.phase?d:JSON.parse(localStorage.getItem(KEY));if(o&&views[o.phase])S={...fresh(),...o}}catch{}
+  S.cats=S.cats.filter(c=>PEOPLE[c]);if(!S.cats.length)S.cats=Object.keys(PEOPLE);
+  if(!QUESTIONS[S.tab])S.tab=Object.keys(QUESTIONS)[0];
+  render();
+}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>S);
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+try{navigator.serviceWorker?.register('sw.js').catch(()=>{})}catch{}
+}
+</script>
+</body>
+</html>
