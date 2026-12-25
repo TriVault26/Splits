@@ -1,0 +1,9 @@
+{
+  "name": "undertow",
+  "version": "1.0.0",
+  "description": "Undertow, a two-phone social deduction game",
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node test/sim.js 400"
+  }
+}

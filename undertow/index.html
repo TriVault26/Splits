@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Undertow</title>
+<meta name="description" content="A game of lies on a tidal island. Two phones, 24 people, and a few of them are Wreckers.">
+<meta name="theme-color" content="#0b3339">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Karla:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="main" tabindex="-1"></main>
+<form id="composer" hidden><div id="chips"></div><div class="row"><input id="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Your message"><button class="send">Say</button></div></form>
+<footer id="foot"></footer>
+<div id="toast" role="status"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="cast.js"></script><script src="lines.js"></script><script src="engine.js"></script>
+<script src="art.js"></script><script src="sound.js"></script><script src="tasks.js"></script><script src="net.js"></script><script src="ui.js"></script>
+</body>
+</html>
