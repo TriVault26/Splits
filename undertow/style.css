@@ -84,3 +84,4 @@ ol.rules{margin:0;padding-left:22px;display:grid;gap:9px}
 .say b span{font-weight:400;color:var(--dim)}
 #clock{color:var(--sun);font:700 16px Karla,system-ui,sans-serif;margin-left:9px;font-variant-numeric:tabular-nums}#clock.low{background:var(--red);color:#21100c;border-radius:5px;padding:0 5px}
 #mic{flex:none;width:52px;border-radius:10px;background:var(--lift);padding:12px}#mic svg{display:block;width:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}#mic.live{background:var(--red);color:#21100c;animation:listen 1s ease-in-out infinite alternate}@keyframes listen{to{box-shadow:0 0 0 5px #e2543f55}}.send{flex:none}
+#top b{white-space:nowrap}#top button{padding:0 6px}
