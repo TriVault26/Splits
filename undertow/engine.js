@@ -5,7 +5,7 @@
   const TASKS = ['signal', 'winch', 'soundings', 'steer', 'cipher', 'cargo', 'strongbox', 'bail'];
   const CREWS = ['Port', 'Starboard', 'Bow'];
   const LAST = 5, MSGS = 10, SAYS = 6;
-  const CLOCK = { roles: 25, haul: 50, haulResult: 12, talk: 45, council: 55, vote: 18, result: 18, night: 18, offer: 20, dawn: 12, lastlight: 12, choice: 18 };
+  const CLOCK = { roles: 25, haul: 50, haulResult: 12, talk: 45, council: 75, vote: 18, result: 18, night: 18, offer: 20, dawn: 12, lastlight: 12, choice: 18 };
   let R = Math.random;
   const pick = a => a[Math.floor(R() * a.length)];
   const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

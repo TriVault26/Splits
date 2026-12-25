@@ -12,12 +12,15 @@ document.addEventListener('visibilitychange', wake);
 // ---------- running the game ----------
 const save = () => store.set('host', { code, guest, state: game.s });
 // Quick games run to a clock on the host's phone. It pauses while the other phone is out of reach.
-let clk = { n: -1, left: 0, at: 0 };
+let clk = { n: -1, left: 0, at: 0, held: 0 }, holds = { a: 0, b: 0 }, ticks = 0;
+const HOLD = 90; // most extra seconds one stage can gain from people typing or speaking
 const timed = i => ({ ...game.view(i), clock: game.clock() ? Math.ceil(clk.left) : null });
-function push() { if (clk.n !== game.s.n) clk = { n: game.s.n, left: game.clock() || 0, at: Date.now() }; save(); show(timed('a')); if (net && guest) net.send({ view: timed('b') }); }
+function push() { if (clk.n !== game.s.n) clk = { n: game.s.n, left: game.clock() || 0, at: Date.now(), held: 0 }; save(); show(timed('a')); if (net && guest) net.send({ view: timed('b') }); }
 setInterval(() => {
-  if (game && V) { const now = Date.now(), d = Math.min(1, (now - clk.at) / 1000); clk.at = now; const lost = mode === 'host' && !linked && !game.p('b').away; if (game.clock() && !lost && !document.hidden) { clk.left -= d; if (clk.left <= 0) { game.expire(); push(); } } }
-  if (!V || V.clock == null) return; const left = game ? clk.left : V.clock - (Date.now() - L.got) / 1000, e = $('#clock'), n = Math.max(0, Math.ceil(left)); if (e) { e.textContent = `0:${String(n).padStart(2, '0')}`; e.classList.toggle('low', n <= 10); }
+  if (game && V) { const now = Date.now(), d = Math.min(1, (now - clk.at) / 1000); clk.at = now; if (composing()) holds.a = now; const wait = clk.held < HOLD && (now - holds.a < 1500 || now - holds.b < 3500); const lost = mode === 'host' && !linked && !game.p('b').away; if (game.clock() && !lost && !document.hidden) { if (wait) clk.held += d; else clk.left -= d; L.held = wait; if (clk.left <= 0) { sendDraft(); game.expire(); push(); } else if (++ticks % 4 === 0 && net && guest) net.send({ tick: clk.left, held: wait }); } }
+  if (mode === 'guest' && V && composing() && ++ticks % 4 === 0) net.send({ hold: 1 });
+  if (!V || V.clock == null) return; const left = game ? clk.left : V.clock - (L.held ? 0 : (Date.now() - L.got) / 1000), e = $('#clock'), n = Math.max(0, Math.ceil(left)); if (e) { e.textContent = L.held ? 'Paused' : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; e.classList.toggle('low', n <= 10 && !L.held); }
+  if (mode === 'guest' && left < 1.2 && !L.held) sendDraft();
   if (V.phase === 'haul' && L.score != null && !V.done && !L.handed && left < 2.5) { L.handed = 1; D.hand(); }
 }, 250);
 function act(m) { if (mode === 'guest') net.send({ act: m }); else { game.act('a', m); push(); } }
@@ -26,20 +29,22 @@ function hostNet() {
     status: s => { status = s; draw(); },
     join: h => { const tok = String(h.token || ''); if (guest && guest.token !== tok) return false; let n = String(h.name || 'Guest').trim().slice(0, 14) || 'Guest'; if (n.toLowerCase() === me.name.toLowerCase()) n += '2'; if (!guest && game) return false; guest = guest && game ? guest : { token: tok, name: n, look: Array.isArray(h.look) ? h.look.slice(0, 7).map(x => +x || 0) : rl() }; return true; },
     ready: () => { linked = true; Snd.good(); if (game) { game.setAway('b', false); push(); } else { net.send({ lobby: { host: me.name, look: me.look } }); draw(); } },
-    msg: d => { if (d?.act && game) { game.act('b', d.act); push(); } }, left: () => { linked = false; draw(); },
+    msg: d => { if (d?.hold) holds.b = Date.now(); else if (d?.act && game) { game.act('b', d.act); push(); } }, left: () => { linked = false; draw(); },
   });
 }
 function begin(solo) { const hs = [{ id: 'a', name: me.name, look: me.look }]; if (!solo) hs.push({ id: 'b', name: guest.name, look: guest.look }); game = Game.create(hs, fate, pace); mode = solo ? 'solo' : 'host'; marks = {}; store.set('marks', marks); Snd.setVoice(true); push(); }
 function resume() { const h = store.get('host'); if (!h?.state) return; ({ code, guest } = h); game = new Game(h.state); marks = store.get('marks') || {}; mode = guest ? 'host' : 'solo'; Snd.setVoice(true); if (guest) hostNet(); push(); }
-function join(c) { code = c; mode = 'guest'; store.set('guest', { code }); marks = store.get('marks') || {}; status = 'Looking for the island'; net = Net.guest(c, { token: me.token, name: me.name, look: me.look }, { status: s => { status = s; draw(); }, full: () => { store.set('guest', null); mode = 'home'; net = null; toast('That island already has two players.'); draw(); }, msg: d => { if (d.view) show(d.view); else if (d.lobby) { V = null; L = { host: d.lobby }; draw(); } } }); draw(); }
+function join(c) { code = c; mode = 'guest'; store.set('guest', { code }); marks = store.get('marks') || {}; status = 'Looking for the island'; net = Net.guest(c, { token: me.token, name: me.name, look: me.look }, { status: s => { status = s; draw(); }, full: () => { store.set('guest', null); mode = 'home'; net = null; toast('That island already has two players.'); draw(); }, msg: d => { if (d.tick != null) { if (V) { V.clock = +d.tick || 0; L.got = Date.now(); L.held = !!d.held; } } else if (d.view) show(d.view); else if (d.lobby) { V = null; L = { host: d.lobby }; draw(); } } }); draw(); }
 function leave() { net?.close(); net = null; stopTask?.(); stopTask = null; clearInterval(timer); V = game = null; guest = null; linked = false; status = null; mode = 'home'; sub = null; sig = ''; draw(); }
 
 // ---------- receiving a view ----------
 const TIME = { roles: 'dusk', dawn: 'dawn', haul: 'day', haulResult: 'day', talk: 'day', council: 'dusk', vote: 'dusk', result: 'dusk', night: 'night', offer: 'night', lastlight: 'night', choice: 'night', end: 'dawn' };
 function show(v) {
-  const fresh = !V || V.n !== v.n || V.phase !== v.phase; V = v;
+  const fresh = !V || V.n !== v.n || V.phase !== v.phase, had = V?.log?.length || 0; V = v;
+  // When you speak, your own line shows at once instead of queueing behind the others.
+  if (!fresh && v.phase === 'council') { const k = v.log.map(l => l.who).lastIndexOf(v.me); if (k >= had && k >= L.shown) { L.shown = k + 1; hearNext(); } }
   if (fresh) {
-    clearInterval(timer); stopTask?.(); stopTask = null; sub = null; L = { shown: 0 }; if (v.day === 1 && v.phase === 'roles') { marks = {}; dmSeen = 0; } $('#text').blur(); wake();
+    clearInterval(timer); stopTask?.(); stopTask = null; sub = null; L = { shown: 0 }; stopMic(); $('#text').value = ''; if (v.day === 1 && v.phase === 'roles') { marks = {}; dmSeen = 0; } $('#text').blur(); wake();
     ({ dawn: Snd.bell, night: Snd.horn, council: Snd.bell, lastlight: Snd.horn, end: Snd.horn })[v.phase]?.();
     const say = { roles: `${v.players.length} people. One island. Some of them are lying to you.`, dawn: v.dawn && (v.dawn.victims.length ? `Morning. ${v.dawn.victims.map(i => P(i).name).join(' and ')} ${v.dawn.victims.length > 1 ? 'have' : 'has'} been taken.` : 'Morning. Nobody is missing.'), council: 'The bell has rung. Take your seats for the Reckoning.', vote: 'Write the name. Seal it.', night: 'The lamp is lit. Go to your rooms.', lastlight: 'The boat is on its way. There will be no more nights.', end: 'It is over. Show your faces.' }[v.phase]; if (say) Snd.speak(say);
     if (v.phase === 'council') hearNext();
@@ -59,7 +64,7 @@ const who = (id, o = {}) => { const p = seen(P(id)), mk = marks[id]; return `<bu
 const say = (i, t, to) => `<div class="say ${i === V.me ? 'me' : ''}">${face(i)}<div><b>${nm(i)}${to && to !== i ? ` <span>to ${to === V.me ? 'you' : nm(to)}</span>` : ''}</b>${esc(t)}</div></div>`;
 const table = talking => { const a = alive().map(p => p.id), hot = V.heat || {}; return `<div class="table">${a.map((i, k) => { const t = k / a.length * Math.PI * 2 - Math.PI / 2; return `<button class="${i === talking ? 'talking' : ''}" style="left:${50 + 44 * Math.cos(t)}%;top:${50 + 42 * Math.sin(t)}%;--h:${Math.min(6, (hot[i] || 0) * 1.1)}px" data-do="person" data-id="${esc(i)}" aria-label="${nm(i)}">${face(i)}</button>`; }).join('')}<div class="mid"><b>${V.final ? 'The last light' : 'The Reckoning'}</b><span class="small">${a.length} at the table</span></div></div>`; };
 const head = (h, p) => `<h2>${h}</h2>${p ? `<p class="lead">${p}</p>` : ''}`;
-const RULES = `<h2>How it works</h2><ol class="rules"><li>24 people are cut off on Gannet Rock, or 10 in a quick game. Three begin as secret Wreckers, or two in a quick game. Everyone else is a Keeper.</li><li>Each morning, find out who was taken in the night.</li><li>Each day your crew does a task on your phones, and the takings go in the chest. A Wrecker can foul their own crew's work. That cuts the takings and shows the Wreckers who holds the storm lantern.</li><li>The best worker in the best clean crew is secretly given the storm lantern. It protects them that night.</li><li>In the afternoon, go looking for people. Visit two or three places, overhear what is said and talk privately. Islanders remember what you tell them and compare notes.</li><li>At the Reckoning, argue it out and vote. A red ring means a person is being accused. Whoever is cast out shows their role.</li><li>At night Wreckers choose who to take. Keepers watch one door: a light is a hint, not proof.</li><li>A quick game runs to a clock. If time runs out before you vote, you lose that vote.</li><li>A Wrecker left alone can offer somebody a place at their side, up to three times in a full game and once in a quick one.</li><li>With the last five left there are no more nights and roles stay sealed. Vote people out until everyone agrees to stop. If a Wrecker is still there, Wreckers take the whole chest. If not, the remaining Keepers share it.</li></ol>`;
+const RULES = `<h2>How it works</h2><ol class="rules"><li>24 people are cut off on Gannet Rock, or 10 in a quick game. Three begin as secret Wreckers, or two in a quick game. Everyone else is a Keeper.</li><li>Each morning, find out who was taken in the night.</li><li>Each day your crew does a task on your phones, and the takings go in the chest. A Wrecker can foul their own crew's work. That cuts the takings and shows the Wreckers who holds the storm lantern.</li><li>The best worker in the best clean crew is secretly given the storm lantern. It protects them that night.</li><li>In the afternoon, go looking for people. Visit two or three places, overhear what is said and talk privately. Islanders remember what you tell them and compare notes.</li><li>At the Reckoning, argue it out and vote. A red ring means a person is being accused. Whoever is cast out shows their role.</li><li>At night Wreckers choose who to take. Keepers watch one door: a light is a hint, not proof.</li><li>A quick game runs to a clock. It pauses while either of you is typing or speaking. If time runs out before you vote, you lose that vote.</li><li>A Wrecker left alone can offer somebody a place at their side, up to three times in a full game and once in a quick one.</li><li>With the last five left there are no more nights and roles stay sealed. Vote people out until everyone agrees to stop. If a Wrecker is still there, Wreckers take the whole chest. If not, the remaining Keepers share it.</li></ol>`;
 
 // ---------- screens ----------
 const S = {
@@ -102,7 +107,7 @@ const lobby = () => [Art.scene('dusk') + `<div class="pad"><h2>Your island code<
 
 // ---------- drawing ----------
 const CHIPS = { council: ['I think X is a Wrecker', 'I trust X', 'Who do you all suspect?', 'X, are you a Wrecker?', 'I am a Keeper'], chat: ['Who do you suspect?', 'What do you think of X?', 'I think X is a Wrecker', 'I trust X', 'Do you trust me?', 'Shall we make a pact?'], dm: [] };
-const ctx = () => !V ? null : sub?.type === 'chat' && V.phase === 'talk' && V.left > 0 && !V.done ? 'chat' : sub?.type === 'dm' && V.canDm ? 'dm' : !sub && V.phase === 'council' && self().alive && !V.done && V.saysLeft > 0 && L.shown >= V.log.length ? 'council' : null;
+const ctx = () => !V ? null : sub?.type === 'chat' && V.phase === 'talk' && V.left > 0 && !V.done ? 'chat' : sub?.type === 'dm' && V.canDm ? 'dm' : !sub && V.phase === 'council' && self().alive && !V.done && V.saysLeft > 0 ? 'council' : null;
 function draw(fresh) {
   const top = $('#top'), main = $('#main'), foot = $('#foot'); let m, f;
   if (!V) { top.innerHTML = ''; [m, f] = mode === 'home' ? home() : mode === 'lobby' ? lobby() : [Art.scene('dusk', 1) + `<div class="pad">${head(status ? esc(status) : `You are on ${esc(L.host?.host || 'the')}'s island`, status ? 'Keep both phones open and online.' : 'Waiting for the host to begin.')}</div>`, '<button class="btn alt" data-do="leave">Back</button>']; }
@@ -118,7 +123,7 @@ function draw(fresh) {
   const nsig = h.replace(/\b[fs]\d+[ab]?\b/g, ''); if (nsig !== sig || fresh) { const nm0 = $('#name')?.value, cd0 = $('#code')?.value; main.innerHTML = m; if (nm0 != null && $('#name')) $('#name').value = nm0; if (cd0 && $('#code')) $('#code').value = cd0; if (val != null) $('#' + fid)?.focus(); }
   sig = nsig; main.dataset.k = (sub?.type || '') + (sub?.id || ''); foot.innerHTML = f;
   const c = ctx(), log = V && (sub?.type === 'chat' || sub?.type === 'dm' || (!sub && V.phase === 'council'));
-  $('#composer').hidden = !c; if (c && $('#chips').dataset.c !== c) { $('#chips').dataset.c = c; $('#chips').innerHTML = CHIPS[c].map(t => `<button type="button" class="chip" data-do="fill">${esc(t)}</button>`).join(''); } if (c) $('#text').placeholder = c === 'council' ? `Speak to the table (${V.saysLeft} left)` : c === 'chat' ? `Say something (${V.left} left)` : 'Whisper';
+  $('#composer').hidden = !c; if (!c) stopMic(); if (c && $('#chips').dataset.c !== c) { $('#chips').dataset.c = c; $('#chips').innerHTML = CHIPS[c].map(t => `<button type="button" class="chip" data-do="fill">${esc(t)}</button>`).join(''); } if (c) $('#text').placeholder = c === 'council' ? `Speak to the table (${V.saysLeft} left)` : c === 'chat' ? `Say something (${V.left} left)` : 'Whisper';
   if (fresh) { main.scrollTop = 0; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); } else main.scrollTop = log && (end || !keep) ? 1e6 : keep ? y : 0;
 }
 
@@ -129,7 +134,7 @@ const D = {
   join() { if (!named()) return; const c = $('#code').value.trim().toUpperCase(); if (!/^[A-Z]{5}$/.test(c)) return toast('The code is five letters.'); join(c); }, rejoin() { if (named()) join(store.get('guest').code); }, solo() { if (named()) { fate = 'any'; guest = null; begin(true); } }, resume,
   pace(e) { pace = e.k; store.set('pace', pace); if ($('#name')) me.name = $('#name').value; draw(); }, fate(e) { fate = e.k; draw(); }, start() { begin(false); }, leave() { if (mode === 'guest') store.set('guest', null); leave(); },
   async share() { const u = location.origin + location.pathname + '?join=' + code; try { if (navigator.share) await navigator.share({ title: 'Undertow', text: `Join my island. Code ${code}`, url: u }); else { await navigator.clipboard.writeText(u); toast('Invite link copied'); } } catch (x) { if (x.name !== 'AbortError') toast('Tell them the code: ' + code); } },
-  ready() { act({ type: 'ready' }); }, pick(e) { if (!V.done && self().alive) { Snd.tap(); act({ type: 'pick', t: e.id }); } }, more() { act({ type: 'more' }); }, answer(e) { act({ type: 'answer', yes: !!e.y }); }, visit(e) { act({ type: 'visit', q: +e.q }); },
+  mic() { if (mic) mic.stop(); else startMic(); }, ready() { act({ type: 'ready' }); }, pick(e) { if (!V.done && self().alive) { Snd.tap(); act({ type: 'pick', t: e.id }); } }, more() { act({ type: 'more' }); }, answer(e) { act({ type: 'answer', yes: !!e.y }); }, visit(e) { act({ type: 'visit', q: +e.q }); },
   skip() { if (V.phase === 'result') L.shown = V.reveal.votes.length; else { L.shown = V.log.length; hearNext(); } draw(); },
   play() { const m = $('#main'); $('#foot').innerHTML = ''; sig = ''; m.innerHTML = '<div class="pad" id="job"></div>'; m.scrollTop = 0; stopTask = playTask(V.task, $('#job'), s => { stopTask = null; L.score = s; Snd.good(); draw(); }, V.quick ? 35 : 99); }, hand() { act({ type: 'score', score: L.score, foul: !!$('#foul')?.checked }); },
   sub(e) { if (stopTask) return toast('Finish the task first.'); sub = sub?.type === e.k ? null : { type: e.k }; draw(); }, person(e) { sub = { type: 'person', id: e.id, from: sub }; draw(); }, chat(e) { sub = { type: 'chat', id: e.id }; draw(); }, back() { sub = sub.from || null; draw(); },
@@ -137,7 +142,26 @@ const D = {
   again() { if (mode === 'host') { V = null; game = null; mode = 'lobby'; sub = null; store.set('host', null); if (linked) net.send({ lobby: { host: me.name, look: me.look } }); draw(true); } else { store.set('host', null); leave(); } },
   fill(e, el) { const t = $('#text'), s = el.textContent, i = s.indexOf('X'); if (i < 0) { t.value = s; return send(); } t.value = s.replace('X', ''); t.focus(); t.setSelectionRange(i, i); },
 };
-function send() { const t = $('#text'), c = ctx(), v = t.value.trim(); if (!v || !c) return; t.value = ''; if (c === 'council') { act({ type: 'say', text: v }); { const k = V.log.map(l => l.who).lastIndexOf(V.me); if (mode !== 'guest') L.shown = Math.max(L.shown, k + 1); hearNext(); draw(); } } else if (c === 'chat') act({ type: 'chat', t: sub.id, text: v }); else act({ type: 'dm', text: v }); $('#main').scrollTop = 1e6; }
+// ---------- speaking instead of typing ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let mic = null, touched = 0;
+$('#mic').hidden = !SR;
+for (const t of ['focus', 'input']) $('#text').addEventListener(t, () => touched = Date.now());
+// True while this player is busy putting a message together, which holds the clock.
+const composing = () => ['council', 'chat'].includes(ctx()) && (!!mic || (document.activeElement === $('#text') && Date.now() - touched < ($('#text').value.trim() ? 20000 : 8000)));
+const sendDraft = () => { if (V?.phase === 'council' && ctx() === 'council' && $('#text').value.trim()) send(); };
+// Speech services rarely know these names, so map what they tend to hear back to whoever is in this game.
+const HEARD = { Esi: 'essie|esie|essy|ese', Dov: 'dove|dof|duv|doff', Ines: 'inez|innes|enes|inès|eness', Noor: 'nor|nur|nora|newer', Zofia: 'sofia|sophia|zophia', Yuki: 'yukie|yucky|euki', Priya: 'prya|preah|prayer', Thandi: 'tandy|tandi|thandie|tandie|handy', Bram: 'bran|brahm|bram|pram', Wilf: 'wolf|wilfred|wolfe', Anselm: 'ansel|ancel|ansell|and some', Colette: 'collette|collect', Cormac: 'cormack|mccormack|mccormick', Idris: 'idriss|address', Hamish: 'haymish|amish', Sunniva: 'sunnyva|sonniva|sunny va|sunny ver', Ottoline: 'otto line|ottaline|otterline', Lachlan: 'lochlan|lachlann|lochlann|locklan|lock land|laughlin', Rafferty: 'raffety|raffertey', Mabel: 'maple|mable', Gwen: 'gwyn|gwynn', Ferdy: 'ferdie|birdie|furdy', Tobias: 'to bias' };
+const fixNames = s => { const here = V.players.map(p => p.name.toLowerCase()); for (const p of V.players) for (const h of (HEARD[p.name] || '').split('|')) if (h && !here.includes(h)) s = s.replace(new RegExp(`(^|[^\\p{L}])${h}(?=$|[^\\p{L}])`, 'giu'), (_, a) => a + p.name); return s; };
+const micLook = () => { const b = $('#mic'); b.classList.toggle('live', !!mic); b.setAttribute('aria-pressed', !!mic); };
+function stopMic() { if (!mic) return; const m = mic; mic = null; try { m.abort(); } catch { } Snd.duck(false); micLook(); }
+function startMic() {
+  const t = $('#text'), base = t.value.trim(), m = new SR(); m.lang = /^en/i.test(navigator.language) ? navigator.language : 'en-GB'; m.interimResults = true; m.continuous = false; let got = false;
+  m.onresult = e => { if (mic !== m) return; got = true; t.value = fixNames((base + ' ' + [...e.results].map(r => r[0].transcript.trim()).join(' ')).trim()).slice(0, 200); touched = Date.now(); };
+  m.onerror = e => { if (mic !== m || e.error === 'aborted') return; toast({ 'not-allowed': 'The microphone is blocked. Allow it for this site, or use the mic key on your keyboard.', 'service-not-allowed': 'Voice is off here. Use the mic key on your keyboard instead.', 'no-speech': 'I heard nothing. Tap the mic and try again.', network: 'Voice needs a connection. Try again or type it.' }[e.error] || 'Voice did not work. Try again or type it.'); };
+  m.onend = () => { if (mic !== m) return; mic = null; Snd.duck(false); micLook(); if (got) { touched = Date.now(); toast('Check it, then tap Say.'); } };
+  Snd.duck(true); mic = m; micLook(); try { m.start(); } catch { stopMic(); toast('Voice did not start. Try again or type it.'); }
+}
+function send() { const t = $('#text'), c = ctx(), v = t.value.trim(); if (!v || !c) return; t.value = ''; stopMic(); touched = 0; if (c === 'council') act({ type: 'say', text: v }); else if (c === 'chat') act({ type: 'chat', t: sub.id, text: v }); else act({ type: 'dm', text: v }); $('#main').scrollTop = 1e6; }
 $('#composer').onsubmit = e => { e.preventDefault(); send(); };
 document.addEventListener('click', e => { Snd.start(); const b = e.target.closest('[data-do]'); if (b && !b.disabled) D[b.dataset.do]?.(b.dataset, b); });
 // The letter only shows while it is held, so nobody beside you can read it.

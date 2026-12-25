@@ -15,7 +15,7 @@
 <body>
 <header id="top"></header>
 <main id="main" tabindex="-1"></main>
-<form id="composer" hidden><div id="chips"></div><div class="row"><input id="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Your message"><button class="send">Say</button></div></form>
+<form id="composer" hidden><div id="chips"></div><div class="row"><input id="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Your message"><button type="button" id="mic" data-do="mic" aria-label="Speak instead of typing" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send">Say</button></div></form>
 <footer id="foot"></footer>
 <div id="toast" role="status"></div>
 <script src="vendor/peerjs.min.js"></script>
