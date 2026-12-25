@@ -57,7 +57,7 @@ input:not([type=radio]):not([type=checkbox]){width:100%;min-height:50px;border-r
 .whisper{border-radius:10px;background:var(--sea);padding:10px 12px;font-size:15px}.whisper b{color:var(--sun)}
 .card{display:block;width:100%;min-height:310px;border-radius:18px;background:var(--fog);color:var(--deep);padding:24px;text-align:center;display:grid;place-content:center;gap:12px;touch-action:none}
 .card.hid{background:#6b2f2a;color:var(--fog);background-image:repeating-linear-gradient(135deg,#0000 0 16px,#0002 16px 32px)}.card.bad{background:var(--red);color:#21100c}.card h2{font-size:46px}
-.bar{display:grid;grid-template-columns:92px minmax(0,1fr) 72px;gap:10px;align-items:center}.bar i{display:block;height:22px;background:var(--sun);border-radius:4px}.bar.foul i{background:var(--red)}.bar span:last-child{text-align:right;font-weight:700}
+.bar{display:grid;grid-template-columns:92px minmax(0,1fr) 72px;gap:10px;align-items:center}.bar i{display:block;height:22px;background:var(--sun);border-radius:4px}.bar.cut i{background:var(--red)}.bar span:last-child{text-align:right;font-weight:700}
 .votes{display:grid;gap:7px}.vote{display:grid;grid-template-columns:36px 1fr 24px 36px 1fr;gap:8px;align-items:center;animation:rise .3s;font-size:15px}
 .tally{display:flex;flex-wrap:wrap;gap:8px;min-height:64px}.tally div{display:flex;align-items:center;gap:7px;background:var(--deep);border-radius:30px;padding:4px 13px 4px 4px;font-weight:700}.tally .face{width:36px}
 .reveal{text-align:center;display:grid;justify-items:center;gap:12px;padding:12px 0}.reveal .face{width:150px;border:5px solid var(--fog)}.reveal.bad .face{border-color:var(--red)}
@@ -82,3 +82,4 @@ input:not([type=radio]):not([type=checkbox]){width:100%;min-height:50px;border-r
 ol.rules{margin:0;padding-left:22px;display:grid;gap:9px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .say b span{font-weight:400;color:var(--dim)}
+#clock{color:var(--sun);font:700 16px Karla,system-ui,sans-serif;margin-left:9px;font-variant-numeric:tabular-nums}#clock.low{background:var(--red);color:#21100c;border-radius:5px;padding:0 5px}

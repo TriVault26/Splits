@@ -25,7 +25,7 @@ for (let k = 0; k < G; k++) {
       if (f === 'haul') g.act(id, { type: 'score', score: Math.random() * 100, foul: Math.random() < .3 });
       if (f === 'offer') g.act(id, { type: 'answer', yes: Math.random() < .5 });
       if (f === 'choice') g.act(id, { type: 'pick', t: rnd(['end', 'on']) });
-      if (f === 'vote' || f === 'night') for (let z = 0; z < 60 && (!g.s.picks[id] || (Array.isArray(g.s.picks[id]) && g.s.picks[id].length < 2)); z++) g.act(id, { type: 'pick', t: rnd(al).id });
+      if (f === 'vote' || f === 'night') for (let z = 0; z < 60 && !g.s.picks[id]; z++) g.act(id, { type: 'pick', t: rnd(al).id });
       g.act(id, { type: 'ready' });
     }
   }

@@ -5,6 +5,7 @@
   const TASKS = ['signal', 'winch', 'soundings', 'steer', 'cipher', 'cargo', 'strongbox', 'bail'];
   const CREWS = ['Port', 'Starboard', 'Bow'];
   const LAST = 5, MSGS = 10, SAYS = 6;
+  const CLOCK = { roles: 25, haul: 50, haulResult: 12, talk: 45, council: 55, vote: 18, result: 18, night: 18, offer: 20, dawn: 12, lastlight: 12, choice: 18 };
   let R = Math.random;
   const pick = a => a[Math.floor(R() * a.length)];
   const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -19,23 +20,20 @@
       if (s.reveal?.out && !s.reveal.outs) s.reveal.outs = [{ id: s.reveal.out, role: s.reveal.role, words: s.reveal.words }];
     }
     static create(humans, fate, pace) {
-      const players = {}, bots = shuf(g.CAST).slice(0, 24 - humans.length);
+      const quick = pace === 'quick', size = quick ? 10 : 24, bad = quick ? 2 : 3, players = {}, bots = shuf(g.CAST).slice(0, size - humans.length);
       for (const h of humans) players[h.id] = { id: h.id, name: h.name, job: 'Player', human: true, look: h.look, bold: .5, sharp: .7, herd: .3, talk: .5, voice: 'dry' };
       bots.forEach((b, i) => players['n' + i] = { ...b, id: 'n' + i, human: false });
-      const s = { v: 2, quick: pace === 'quick', players, order: shuf(Object.keys(players)), day: 1, phase: 'roles', done: {}, chest: 0, S: {}, why: {}, acc: [], votes: [], heat: {}, ledger: {}, pacts: {}, clues: {}, dm: [], tasks: shuf(TASKS), takes: [], recruits: 0, n: 0 };
+      const s = { v: 2, quick, players, order: shuf(Object.keys(players)), day: 1, phase: 'roles', done: {}, chest: 0, S: {}, why: {}, acc: [], votes: [], heat: {}, ledger: {}, pacts: {}, clues: {}, dm: [], tasks: shuf(TASKS), takes: [], recruits: 0, n: 0 };
       for (const id in players) Object.assign(players[id], { alive: true, role: 'keeper' });
       const hs = humans.map(h => h.id), ns = Object.keys(players).filter(i => !hs.includes(i));
       let w;
-      if (fate === 'both') w = hs.slice(); else if (fate === 'one') w = [pick(hs)]; else if (fate === 'none') w = []; else w = shuf(Object.keys(players)).slice(0, 3);
-      w = w.concat(shuf(ns).filter(i => !w.includes(i))).slice(0, 3);
+      if (fate === 'both') w = hs.slice(); else if (fate === 'one') w = [pick(hs)]; else if (fate === 'none') w = []; else w = shuf(Object.keys(players)).slice(0, bad);
+      w = w.concat(shuf(ns).filter(i => !w.includes(i))).slice(0, bad);
       w.forEach(i => players[i].role = 'wrecker');
       for (const a in players) { s.S[a] = {}; s.why[a] = {}; s.clues[a] = []; for (const b in players) if (a !== b) s.S[a][b] = gauss() * .3; }
       return new Game(s);
     }
     p(i) { return this.s.players[i]; }
-    // Quick games cast out two and take two at a time while the island is still crowded.
-    outs() { return this.s.quick && !this.s.final && this.alive().length >= 8 ? 2 : 1; }
-    takes() { const s = this.s; return s.quick && s.mode === 'take' && this.alive().length - this.wreckers().length >= 7 ? 2 : 1; }
     limit(k) { return this.s.quick ? { visits: 2, msgs: 6 }[k] : { visits: 3, msgs: MSGS }[k]; }
     victims() { const d = this.s.dawn || {}; return d.victims || (d.victim ? [d.victim] : []); }
     alive() { return this.s.order.filter(i => this.p(i).alive); }
@@ -82,7 +80,7 @@
     on_haul() {
       const s = this.s, a = shuf(this.alive());
       s.task = s.tasks[(s.day - 1) % s.tasks.length];
-      const k = a.length >= 12 ? 3 : 2; s.crews = CREWS.slice(0, k).map((name, c) => ({ name, ids: a.filter((_, i) => i % k === c) }));
+      const k = a.length > 12 ? 3 : 2; s.crews = CREWS.slice(0, k).map((name, c) => ({ name, ids: a.filter((_, i) => i % k === c) }));
       s.scores = {}; s.fouls = [];
     }
     endHaul() {
@@ -145,15 +143,11 @@
     on_vote() { const s = this.s; s.cand = s.revote || this.alive(); }
     endVote() {
       const s = this.s, v = {};
-      for (const i of this.alive()) v[i] = s.picks[i] && !this.p(i).away ? s.picks[i] : this.choose(i, s.cand);
+      for (const i of this.alive()) { if (!this.p(i).human || this.p(i).away) v[i] = this.choose(i, s.cand); else if (s.picks[i]) v[i] = s.picks[i]; } // out of time means no vote
       const n = {}; for (const i in v) n[v[i]] = (n[v[i]] || 0) + 1;
       const m = Math.max(...Object.values(n)), tied = Object.keys(n).filter(t => n[t] === m);
       s.reveal = { votes: shuf(Object.keys(v)).map(i => ({ by: i, for: v[i] })), tally: n, tied: null, out: null, lots: false, again: !!s.revote };
       s.votes.push({ day: s.day, v });
-      if (this.outs() === 2) { // the two most named go; lots settle a tie
-        const rank = shuf(Object.keys(n)).sort((a, b) => n[b] - n[a]).slice(0, 2), next = Object.values(n).sort((a, b) => b - a);
-        s.reveal.lots = next.length > 2 && next[1] === next[2]; return this.castOut(rank, v);
-      }
       if (tied.length > 1 && !s.revote) { s.reveal.tied = tied; s.revote = tied; return this.go('result'); }
       if (tied.length > 1) s.reveal.lots = true;
       this.castOut([pick(tied)], v);
@@ -172,7 +166,7 @@
           if (v[t] === l) this.bump(l, t, s.pacts[l]?.[t] ? 1.2 : .25, { k: s.pacts[l]?.[t] ? 'broke' : 'voteme' });
           const pub = s.acc.filter(a => a.day === s.day && a.s === t);
           const acc = pub.filter(a => a.st > 0).map(a => a.t);
-          if (acc.length && !acc.includes(v[t])) this.bump(l, t, .12, { k: 'switch', x: acc[0] });
+          if (v[t] && acc.length && !acc.includes(v[t])) this.bump(l, t, .12, { k: 'switch', x: acc[0] });
           if (s.final) continue; // roles stay sealed at the end, so nothing more is learned
           const stood = s.acc.some(a => a.s === t && a.t === out && a.st < 0), early = s.acc.some(a => a.s === t && a.t === out && a.st > 0 && a.day < s.day);
           if (bad) {
@@ -201,8 +195,8 @@
       s.mode = w.length === 1 && s.recruits < (s.quick ? 1 : 3) && this.alive().length >= 8 ? 'offer' : 'take';
       s.advice = w.filter(i => !this.p(i).human).map(i => { const t = this.prey(i, s.mode); return { who: i, t, text: g.Lines.night(this, i, t, s.mode) }; });
     }
-    prey(i, mode, skip = []) {
-      const s = this.s, c = this.alive().filter(t => this.p(t).role !== 'wrecker' && !skip.includes(t));
+    prey(i, mode) {
+      const s = this.s, c = this.alive().filter(t => this.p(t).role !== 'wrecker');
       if (mode === 'offer') return by(c, t => -(s.heat[t] || 0) * .4 + R() + (this.p(t).sharp - .5));
       const w = this.wreckers();
       return by(c, t => {
@@ -212,8 +206,8 @@
       });
     }
     endNight() {
-      const s = this.s, w = this.wreckers(), n = {}, k = this.takes();
-      for (const i of w) { const h = this.p(i).human && !this.p(i).away; const ts = h ? [].concat(s.picks[i]) : [s.advice.find(a => a.who === i)?.t || this.prey(i, s.mode)]; if (!h && k === 2) ts.push(this.prey(i, s.mode, ts)); for (const t of ts) if (t) n[t] = (n[t] || 0) + (h ? 1.5 : 1); }
+      const s = this.s, w = this.wreckers(), n = {};
+      for (const i of w) { const h = this.p(i).human && !this.p(i).away; const t = h ? s.picks[i] : s.advice.find(a => a.who === i)?.t || this.prey(i, s.mode); if (t) n[t] = (n[t] || 0) + (h ? 1.5 : 1); }
       // A light seen under a door is a hint, never proof.
       for (const i of this.alive()) {
         const h = this.p(i).human && !this.p(i).away, t = h ? s.picks[i] : R() < .15 ? by(this.alive().filter(t => t !== i), t => this.read(i, t) + R()) : null;
@@ -222,13 +216,14 @@
         if (h) s.clues[i].push({ day: s.day, t, seen, text: seen ? `You saw a light moving under ${nm}'s door after midnight.` : `${nm}'s door stayed dark all night.` });
         this.bump(i, t, seen ? .9 : -.3, seen ? { k: 'light' } : null);
       }
-      const rank = shuf(Object.keys(n)).sort((a, b) => n[b] - n[a]).slice(0, k), t = rank[0];
+      const t = shuf(Object.keys(n)).sort((a, b) => n[b] - n[a])[0];
+      if (!t) return this.morning([], 'quiet'); // a lone Wrecker who never chose
       if (s.mode === 'offer') {
         s.recruits++; s.offer = t;
         if (this.p(t).human && !this.p(t).away) return this.go('offer');
         return this.answer(R() < .75);
       }
-      const gone = rank.filter(t => t !== s.lantern); this.morning(gone, gone.length < rank.length ? 'lantern' : 'taken');
+      this.morning(t === s.lantern ? [] : [t], t === s.lantern ? 'lantern' : 'taken');
     }
     answer(yes) { const s = this.s, p = this.p(s.offer); if (yes) { p.role = 'wrecker'; p.turned = s.day; } s.offerSaid = yes; this.morning([], 'quiet'); }
     morning(victims, how) {
@@ -243,7 +238,7 @@
     afterDawn() { const s = this.s; if (this.wreckers().length === this.alive().length) return this.go('end'); this.go(this.alive().length <= LAST ? 'lastlight' : 'haul'); }
     endChoice() {
       const s = this.s, c = {};
-      for (const i of this.alive()) c[i] = this.p(i).human && !this.p(i).away ? s.picks[i] : this.p(i).role === 'wrecker' ? 'end' : Math.max(...this.alive().filter(t => t !== i).map(t => this.read(i, t))) > (s.quick ? 1.1 : .55) ? 'on' : 'end';
+      for (const i of this.alive()) c[i] = this.p(i).human && !this.p(i).away ? s.picks[i] || 'end' : this.p(i).role === 'wrecker' ? 'end' : Math.max(...this.alive().filter(t => t !== i).map(t => this.read(i, t))) > (s.quick ? .8 : .55) ? 'on' : 'end';
       s.choices = c;
       if (Object.values(c).every(x => x === 'end')) return this.go('end');
       s.day++; this.go('council');
@@ -259,9 +254,7 @@
         if (m.type === 'pick') {
           if (s.done[id]) return;
           const c = s.phase === 'vote' ? s.cand.filter(i => i !== id) : s.phase === 'night' ? this.alive().filter(i => i !== id && (p.role !== 'wrecker' || this.p(i).role !== 'wrecker')) : null;
-          if (c?.includes(t)) {
-            if (s.phase === 'night' && p.role === 'wrecker' && this.takes() === 2) { const a = Array.isArray(s.picks[id]) ? s.picks[id] : []; s.picks[id] = a.includes(t) ? a.filter(x => x !== t) : [...a, t].slice(-2); } else s.picks[id] = t;
-          }
+          if (c?.includes(t)) s.picks[id] = t;
           if (s.phase === 'choice' && ['end', 'on'].includes(m.t)) s.picks[id] = m.t;
           return;
         }
@@ -278,11 +271,15 @@
         if (s.phase === 'haul' && m.type === 'score') { if (s.done[id]) return; s.scores[id] = clamp(Math.round(+m.score || 0), 0, 100); if (m.foul && p.role === 'wrecker') s.fouls.push(id); s.done[id] = 1; return this.check(); }
       }
       if (m.type === 'ready' && s.phase !== 'end' && s.phase !== 'offer') {
-        if (p.alive && (['vote', 'choice', 'night'].includes(s.phase)) && (!s.picks[id] || (Array.isArray(s.picks[id]) && s.picks[id].length < 2))) return;
+        if (p.alive && (['vote', 'choice', 'night'].includes(s.phase)) && !s.picks[id]) return;
         if (p.alive && s.phase === 'haul') return;
         s.done[id] = 1; this.check();
       }
     }
+    // Seconds allowed for this phase in a quick game, or null when there is no clock.
+    clock() { const s = this.s; return s.quick && CLOCK[s.phase] || null; }
+    // Time is up: whatever has been chosen stands, and the island moves on.
+    expire() { const s = this.s; if (s.phase === 'offer') return this.answer(false); const n = s.n; for (const i of this.humans()) s.done[i] = 1; this.check(); return s.n !== n; }
     setAway(id, away) { const p = this.p(id); if (p) { p.away = away; if (away) this.check(); } }
     check() {
       const s = this.s, req = this.required(); if (s.phase === 'end') return;
@@ -305,10 +302,10 @@
       if (f === 'haulResult') Object.assign(v, { task: s.task, crews: s.crews, bestCrew: s.bestCrew, scores: Object.fromEntries(Object.entries(s.scores).filter(([i]) => this.p(i).human)), lanternWas: bad && s.exposedLantern ? s.lantern : null });
       if (f === 'talk') { const vis = s.visits[id] || []; Object.assign(v, { places: [...new Set(Object.values(s.place))].sort().map(q => ({ q, name: PLACES[q], open: vis.includes(q) || !me.alive, ids: Object.keys(s.place).filter(i => s.place[i] === q), over: vis.includes(q) || !me.alive ? s.over[q] || [] : [] })), chats: s.chats[id] || {}, left: this.limit('msgs') - (s.used[id] || 0), visitsLeft: this.limit('visits') - vis.length }); }
       if (f === 'council' || f === 'vote') Object.assign(v, { log: s.log, rounds: s.rounds, saysLeft: SAYS - (s.said[id] || 0), heat: s.heat });
-      if (f === 'vote') v.cand = s.cand, v.revote = !!s.revote, v.outs = this.outs();
+      if (f === 'vote') v.cand = s.cand, v.revote = !!s.revote;
       if (f === 'council') v.asked = s.asked === id, v.maxRounds = s.quick ? 3 : 5;
       if (f === 'result') v.reveal = s.reveal;
-      if (f === 'night') { v.mode = bad && me.alive ? s.mode : 'watch'; v.need = bad && me.alive ? this.takes() : 1; if (bad && me.alive) { v.advice = s.advice; v.partnerPicks = this.wreckers().filter(i => i !== id && this.p(i).human).map(i => ({ who: i, t: [].concat(s.picks[i] || []) })); v.lanternAt = s.exposedLantern ? s.lantern : null; } }
+      if (f === 'night') { v.mode = bad && me.alive ? s.mode : 'watch'; if (bad && me.alive) { v.advice = s.advice; v.partnerPicks = this.wreckers().filter(i => i !== id && this.p(i).human).map(i => ({ who: i, t: s.picks[i] || null })); v.lanternAt = s.exposedLantern ? s.lantern : null; } }
       if (f === 'dawn') { v.dawn = { victims: this.victims(), how: s.dawn.how }; if (bad || !me.alive) v.offerSaid = s.mode === 'offer' ? { t: s.offer, yes: s.offerSaid } : null; }
       if (f === 'choice') v.alive = this.alive();
       if (f === 'council' && s.final) v.choices = s.choices || null;

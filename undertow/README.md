@@ -1,11 +1,11 @@
 # Undertow
 
-A social deduction game for two phones. You, one friend and 22 computer-played islanders are cut off on a tidal rock. Three of the 24 begin as secret Wreckers. It also plays solo.
+A social deduction game for two phones. You, one friend and the computer-played islanders are cut off on a tidal rock. A quick game has 10 people and two secret Wreckers; a full one has 24 and three. It also plays solo.
 
 Static site, no build step, no backend, no accounts.
 
 ## Play
-One phone taps **Host for two players** and sends the invite link. The other opens it and taps **Join that island**. A quick game runs about 6 days, a full one about 11, and can be resumed.
+One phone taps **Host for two players** and sends the invite link. The other opens it and taps **Join that island**. A quick game takes about 15 minutes against a clock, a full one runs about 11 days untimed, and can be resumed.
 
 ## How the phones connect
 The host's phone runs the whole game and sends the guest only what that player may know. The phones link directly over WebRTC using PeerJS. Its free public server introduces the two phones, so both need internet. Keep the host's phone open.

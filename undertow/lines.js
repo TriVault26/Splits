@@ -66,7 +66,7 @@
     turn: ['Can we leave that there? ', 'We\'re going round in circles. ', 'Before we all fix on one name: ', 'I\'ve got a different question. ', 'While we argue about that, somebody else is relaxing. ', 'Nobody has mentioned this yet. '],
     tally: ['I count {n} people leaning towards {T}. If anyone objects, now is the time.', 'So it\'s {T}, is it? We should be sure.', 'Sounds like it\'s heading for {T}. That was quick. Too quick?', 'Before we vote: does anybody here really know {T} did it?'],
     // First words, drawn from what happened
-    s_first: ['First night, and none of us knows anything. That won\'t stop us, will it?', 'Three liars at this table. Let\'s hear some voices.', 'I\'ll start, then. We\'ve one day of evidence and a lot of nerves.', 'Look at the person beside you. One in eight.'],
+    s_first: ['First night, and none of us knows anything. That won\'t stop us, will it?', '{n} liars at this table. Let\'s hear some voices.', 'I\'ll start, then. We\'ve one day of evidence and a lot of nerves.', 'Look at the person beside you. One in {d}.'],
     s_taken: ['There\'s {X}\'s empty chair. Nobody sit in it.', 'They took {X}. Ask yourselves why {X} and not you.', '{X} was sharp. That\'s why {X} is gone.', 'I keep thinking about {X}. {X} must have been close to something.', 'We owe {X} a better evening than the last one.'],
     s_quiet: ['Everybody\'s still here this morning. That should worry us more.', 'No one was taken. So what were they doing all night?', 'A quiet night. Somebody was protected, or somebody was recruited.'],
     s_good: ['We got {X}. It can be done. Let\'s do it again.', '{X} was a Wrecker, and {X} had friends. Who sat close to {X}?', 'One down with {X}. The rest are sweating, so watch their hands.'], s_bad: ['We sent {X} away and {X} was one of us. We can\'t keep doing that.', '{X} told us the truth and we didn\'t listen.', 'Somebody enjoyed losing {X}. I want to know who.'],
@@ -100,7 +100,7 @@
     opening(G) {
       const s = G.s, i = L.voice(G, []); if (!i) return; const last = s.votes[s.votes.length - 1], outs = last ? Object.keys(s.players).filter(p => G.p(p).fate === 'Cast out' && G.p(p).outDay === last.day) : [], took = s.dawn && !s.final ? G.victims() : [];
       const o = pick(outs), bank = s.final ? 's_end' : s.day === 1 ? 's_first' : o && Math.random() < .45 ? (G.p(o).role === 'wrecker' ? 's_good' : 's_bad') : took.length ? 's_taken' : 's_quiet';
-      G.line(i, L_(G, bank, { X: nm(G, bank === 's_taken' ? pick(took) : o) })); L.spoke(G, i);
+      G.line(i, L_(G, bank, { X: nm(G, bank === 's_taken' ? pick(took) : o), n: s.quick ? 'Two' : 'Three', d: s.quick ? 'five' : 'eight' })); L.spoke(G, i);
     },
     spoke(G, i) { G.s.spoke[i] = (G.s.spoke[i] || 0) + 1; G.s.lastSp = i; },
     // Who talks next: chatty people more often, but nobody hogs the table or speaks twice running.

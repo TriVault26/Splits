@@ -56,10 +56,10 @@
   };
   g.Tasks = T;
   // Runs one task with a countdown. done(score) is called exactly once.
-  g.playTask = (id, root, done) => {
-    const t = T[id]; let h, over = false; root.innerHTML = `<div class="timebar"><i></i></div><div class="arena"></div>`; const end = performance.now() + t.time * 1000, bar = $(root, '.timebar i');
+  g.playTask = (id, root, done, cap = 99) => {
+    const t = T[id], secs = Math.min(cap, t.time); let h, over = false; root.innerHTML = `<div class="timebar"><i></i></div><div class="arena"></div>`; const end = performance.now() + secs * 1000, bar = $(root, '.timebar i');
     const fin = s => { if (over) return; over = true; clearInterval(iv); h?.stop(); done(Math.max(0, Math.min(100, Math.round(s)))); };
-    const iv = setInterval(() => { const l = end - performance.now(); bar.style.width = Math.max(0, l / t.time / 10) + '%'; if (l <= 0) fin(h.score()); }, 100); h = t.run($(root, '.arena'), fin);
+    const iv = setInterval(() => { const l = end - performance.now(); bar.style.width = Math.max(0, l / secs / 10) + '%'; if (l <= 0) fin(h.score()); }, 100); h = t.run($(root, '.arena'), fin);
     return () => { over = true; clearInterval(iv); h?.stop(); };
   };
 })(window);
