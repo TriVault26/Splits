@@ -5,7 +5,7 @@ A social deduction game for two phones. You, one friend and 22 computer-played i
 Static site, no build step, no backend, no accounts.
 
 ## Play
-One phone taps **Host for two players** and sends the invite link. The other opens it and taps **Join that island**. A game runs about 10 days and can be resumed.
+One phone taps **Host for two players** and sends the invite link. The other opens it and taps **Join that island**. A quick game runs about 6 days, a full one about 11, and can be resumed.
 
 ## How the phones connect
 The host's phone runs the whole game and sends the guest only what that player may know. The phones link directly over WebRTC using PeerJS. Its free public server introduces the two phones, so both need internet. Keep the host's phone open.
@@ -13,6 +13,7 @@ The host's phone runs the whole game and sends the guest only what that player m
 ## Files
 - `engine.js`: rules, voting, and how each islander builds suspicion. Pure logic, no page code.
 - `lines.js`: what islanders say, and how they read typed messages.
+- `test/talk.js` measures how often the table repeats itself.
 - `cast.js`: the 23 islanders and their temperaments.
 - `tasks.js`: the eight phone tasks.
 - `net.js`, `ui.js`, `art.js`, `sound.js`: linking, screens, drawings and synthesised audio.
